@@ -1,0 +1,70 @@
+# WatchMe 配置文件示例
+# 复制此文件为 config.yaml 并根据需要修改
+
+watchme:
+  name: "WatchMe"
+  version: "1.0.0"
+
+  # 日志配置
+  logging:
+    level: INFO  # DEBUG, INFO, WARNING, ERROR, CRITICAL
+    file: logs/watchme.log
+    max_size: 10MB
+    backup_count: 5
+    format: "{time:YYYY-MM-DD HH:mm:ss} | {level: <8} | {name}:{function}:{line} - {message}"
+
+  # 数据存储
+  storage:
+    base_path: data/
+    retention_days: 30  # 数据保留天数
+
+  # 通知配置
+  notifications:
+    enabled: true
+    methods:
+      - desktop  # 桌面通知
+      - sound    # 声音提醒
+    channels:
+      anomaly:
+        enabled: true
+        threshold: 30  # 异常持续30秒后通知
+      task:
+        enabled: true
+
+  # Skill配置
+  skills:
+    # 骨架检测Skill
+    skeleton_detection:
+      enabled: true
+      config:
+        camera_index: 0
+        detection_confidence: 0.7
+        tracking_confidence: 0.7
+        anomaly_threshold_seconds: 30
+        head_tilt_threshold: 30  # 头部倾斜阈值（度）
+        snapshot_quality: 80  # 截图质量 (0-100)
+        max_snapshots_per_day: 100
+
+    # 输入监控Skill
+    input_monitor:
+      enabled: true
+      config:
+        track_keystrokes: true
+        track_mouse: true
+        track_windows: true
+        idle_threshold_seconds: 300  # 空闲阈值（秒）
+        window_sample_interval: 1  # 窗口采样间隔（秒）
+
+    # 任务管理Skill
+    task_manager:
+      enabled: true
+      config:
+        max_concurrent_tasks: 5
+        task_timeout: 3600  # 任务超时时间（秒）
+        retry_count: 3
+
+  # 资源限制
+  resource_limits:
+    max_cpu_percent: 50
+    max_memory_mb: 500
+    check_interval: 60  # 资源检查间隔（秒）
