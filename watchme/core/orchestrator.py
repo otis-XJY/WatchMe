@@ -9,6 +9,7 @@ from watchme.core.config import Config
 from watchme.core.event_bus import EventBus, Event
 from watchme.core.skill_manager import SkillManager
 from watchme.core.storage import Storage
+from watchme.core.workflow_engine import WorkflowEngineLite, LangGraphWorkflowBridge
 
 
 class AgentOrchestrator:
@@ -19,6 +20,15 @@ class AgentOrchestrator:
         self.event_bus = EventBus()
         self.storage = Storage(config.data_path)
         self.skill_manager = SkillManager(self.event_bus, self.storage)
+        workflow_config = self.config.get("watchme.workflow", {})
+        self.workflow_engine = WorkflowEngineLite(
+            retry_count=workflow_config.get("retry_count", 1)
+        )
+        self.workflow_engine.register_handler("default", self._default_task_workflow)
+        framework_config = workflow_config.get("framework", {})
+        self.workflow_bridge = LangGraphWorkflowBridge(
+            enabled=framework_config.get("enabled", False)
+        )
         self._running = False
         self._cleanup_task: Optional[asyncio.Task] = None
 
@@ -40,11 +50,11 @@ class AgentOrchestrator:
                     skill_name, skill_config.get("config", {})
                 )
 
-        # 启动所有Skills
-        await self.skill_manager.start_all()
-
         # 注册事件处理器
         self._register_event_handlers()
+
+        # 启动所有Skills
+        await self.skill_manager.start_all()
 
         # 启动定期清理任务
         self._running = True
@@ -82,6 +92,7 @@ class AgentOrchestrator:
         # 任务事件处理
         self.event_bus.subscribe("task_created", self._handle_task_created)
         self.event_bus.subscribe("task_completed", self._handle_task_completed)
+        self.event_bus.subscribe("window_changed", self._handle_window_changed)
 
     async def _handle_anomaly(self, event: Event):
         """处理异常事件"""
@@ -121,6 +132,16 @@ class AgentOrchestrator:
                 {"status": "completed", "result": task_data.get("result")},
             )
 
+    async def _handle_window_changed(self, event: Event):
+        """处理窗口切换事件并入库"""
+        usage_data = {
+            "app_name": event.data.get("app_name"),
+            "window_title": event.data.get("window_title"),
+            "duration": event.data.get("duration"),
+            "timestamp": event.data.get("timestamp") or event.timestamp.isoformat(),
+        }
+        await self.storage.save_window_usage(usage_data)
+
     async def _send_notification(
         self, channel: str, title: str, data: Dict[str, Any]
     ):
@@ -158,8 +179,40 @@ class AgentOrchestrator:
             Event(type="task_created", data=task_data, source="user")
         )
 
-        # TODO: 实现任务分解和调度逻辑
-        return {"status": "created", "task": task_data}
+        workflow_result = await self.workflow_bridge.execute(
+            task_description,
+            context={"source": "user"},
+        )
+        if workflow_result is None:
+            lite_result = await self.workflow_engine.execute(
+                task_description,
+                context={"source": "user"},
+            )
+            workflow_result = lite_result.to_dict()
+
+        task_data["workflow"] = workflow_result
+        return {"status": "created", "task": task_data, "workflow": workflow_result}
+
+    async def _default_task_workflow(
+        self, task_description: str, context: Dict[str, Any]
+    ) -> Dict[str, Any]:
+        """默认工作流：先记录，再交给TaskManager处理"""
+        await self.event_bus.publish(
+            Event(
+                type="workflow_task_received",
+                data={"description": task_description, "context": context},
+                source="orchestrator",
+            )
+        )
+        return {
+            "status": "created",
+            "summary": "Task routed to TaskManager",
+            "steps": [
+                {"name": "receive_task", "status": "done"},
+                {"name": "route_task_manager", "status": "done"},
+            ],
+            "metadata": {"engine": "lite"},
+        }
 
     def get_status(self) -> Dict[str, Any]:
         """获取系统状态"""
@@ -167,4 +220,9 @@ class AgentOrchestrator:
             "running": self._running,
             "skills": self.skill_manager.get_skill_status(),
             "event_subscriptions": self.event_bus.get_subscription_count(),
+            "workflow": {
+                "bridge_enabled": self.workflow_bridge.enabled,
+                "bridge_available": self.workflow_bridge.available,
+                "engine": "workflow_engine_lite",
+            },
         }

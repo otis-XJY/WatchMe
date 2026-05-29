@@ -158,8 +158,12 @@ class Storage:
         date_str = date.strftime("%Y-%m-%d")
         await conn.execute(
             """
-            INSERT OR REPLACE INTO activity_stats (date, total_screen_time, total_keystrokes, total_mouse_clicks)
+            INSERT INTO activity_stats (date, total_screen_time, total_keystrokes, total_mouse_clicks)
             VALUES (?, ?, ?, ?)
+            ON CONFLICT(date) DO UPDATE SET
+                total_screen_time = activity_stats.total_screen_time + excluded.total_screen_time,
+                total_keystrokes = activity_stats.total_keystrokes + excluded.total_keystrokes,
+                total_mouse_clicks = activity_stats.total_mouse_clicks + excluded.total_mouse_clicks
             """,
             (
                 date_str,

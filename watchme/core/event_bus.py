@@ -71,3 +71,10 @@ class EventBus:
     def clear_history(self):
         """清空事件历史"""
         self._event_history.clear()
+
+    def get_subscription_count(self) -> Dict[str, int]:
+        """获取每类事件的订阅数量"""
+        return {
+            event_type: len(handlers)
+            for event_type, handlers in self._handlers.items()
+        }

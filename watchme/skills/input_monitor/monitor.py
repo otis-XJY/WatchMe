@@ -65,6 +65,11 @@ class InputMonitorSkill(Skill):
         self._stats = ActivityStats(date=datetime.now().strftime("%Y-%m-%d"))
         self._current_window: Optional[WindowInfo] = None
         self._window_start_time: Optional[datetime] = None
+        self._last_saved_totals = {
+            "total_screen_time": 0,
+            "total_keystrokes": 0,
+            "total_mouse_clicks": 0,
+        }
 
         # 任务
         self._window_track_task: Optional[asyncio.Task] = None
@@ -188,6 +193,7 @@ class InputMonitorSkill(Skill):
                     if self._current_window and self._window_start_time:
                         duration = (datetime.now() - self._window_start_time).seconds
                         self._stats.app_usage[self._current_window.app_name] += duration
+                        self._stats.total_screen_time += duration
 
                         # 发布窗口使用事件
                         await self.emit_event(
@@ -268,14 +274,38 @@ class InputMonitorSkill(Skill):
     async def _save_stats(self):
         """保存统计数据"""
         try:
+            delta_screen = max(
+                0,
+                self._stats.total_screen_time
+                - self._last_saved_totals["total_screen_time"],
+            )
+            delta_keys = max(
+                0,
+                self._stats.total_keystrokes
+                - self._last_saved_totals["total_keystrokes"],
+            )
+            delta_clicks = max(
+                0,
+                self._stats.total_mouse_clicks
+                - self._last_saved_totals["total_mouse_clicks"],
+            )
+
+            if delta_screen == 0 and delta_keys == 0 and delta_clicks == 0:
+                return
+
             await self.storage.update_activity_stats(
                 datetime.now(),
                 {
-                    "total_screen_time": self._stats.total_screen_time,
-                    "total_keystrokes": self._stats.total_keystrokes,
-                    "total_mouse_clicks": self._stats.total_mouse_clicks,
+                    "total_screen_time": delta_screen,
+                    "total_keystrokes": delta_keys,
+                    "total_mouse_clicks": delta_clicks,
                 },
             )
+            self._last_saved_totals = {
+                "total_screen_time": self._stats.total_screen_time,
+                "total_keystrokes": self._stats.total_keystrokes,
+                "total_mouse_clicks": self._stats.total_mouse_clicks,
+            }
         except Exception as e:
             logger.error(f"Failed to save stats: {e}")
 

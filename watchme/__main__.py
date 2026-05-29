@@ -71,5 +71,10 @@ async def main():
         logger.info("WatchMe stopped.")
 
 
-if __name__ == "__main__":
+def run():
+    """控制台入口"""
     asyncio.run(main())
+
+
+if __name__ == "__main__":
+    run()

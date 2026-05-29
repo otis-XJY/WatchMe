@@ -34,7 +34,7 @@ watchme:
   # Skill配置
   skills:
     # 骨架检测Skill
-    skeleton_detection:
+    skeleton:
       enabled: true
       config:
         camera_index: 0
@@ -47,13 +47,21 @@ watchme:
 
     # 输入监控Skill
     input_monitor:
-      enabled: true
+      enabled: false
       config:
         track_keystrokes: true
         track_mouse: true
         track_windows: true
         idle_threshold_seconds: 300  # 空闲阈值（秒）
         window_sample_interval: 1  # 窗口采样间隔（秒）
+
+    # ActivityWatch Skill（推荐，复用成熟开源项目）
+    activitywatch:
+      enabled: true
+      config:
+        server_url: "http://127.0.0.1:5600"
+        poll_interval_seconds: 15
+        window_bucket_prefix: "aw-watcher-window_"
 
     # 任务管理Skill
     task_manager:
@@ -68,3 +76,9 @@ watchme:
     max_cpu_percent: 50
     max_memory_mb: 500
     check_interval: 60  # 资源检查间隔（秒）
+
+  # Agent 工作流配置（自研优先，框架按需桥接）
+  workflow:
+    retry_count: 1
+    framework:
+      enabled: false  # 按需开启，开启前请先安装 langgraph

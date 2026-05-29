@@ -22,7 +22,7 @@ setup(
     install_requires=requirements,
     entry_points={
         "console_scripts": [
-            "watchme=watchme.__main__:main",
+            "watchme=watchme.__main__:run",
         ],
     },
     classifiers=[
